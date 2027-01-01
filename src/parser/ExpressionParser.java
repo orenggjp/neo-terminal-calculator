@@ -30,7 +30,10 @@ public class ExpressionParser {
   public double parse() {
     nextChar();
     double x = parseExpression();
-    if (pos < str.length()) throw new RuntimeException("Unexpected: " + (char) ch);
+    while (ch == ' ') nextChar();
+    if (pos < str.length()) {
+      throw new IllegalArgumentException("Unexpected character: '" + (char) ch + "'");
+    }
     return x;
   }
 
@@ -44,47 +47,67 @@ public class ExpressionParser {
   }
 
   private double parseTerm() {
-    double x = parseFactor();
+    double x = parseUnary();
     for (;;) {
-      if (eat('*')) x *= parseFactor();
-      else if (eat('/')) x /= parseFactor();
+      if (eat('*')) x *= parseUnary();
+      else if (eat('/')) x /= parseUnary();
       else return x;
     }
   }
 
-  private double parseFactor() {
-    if (eat('+')) return parseFactor();
-    if (eat('-')) return -parseFactor();
+  private double parseUnary() {
+    if (eat('+')) return parseUnary();
+    if (eat('-')) return -parseUnary();
+    return parsePower();
+  }
 
+  private double parsePower() {
+    double x = parsePrimary();
+    if (eat('^')) {
+      x = Math.pow(x, parseUnary());
+    }
+    return x;
+  }
+
+  private double parsePrimary() {
+    while (ch == ' ') nextChar();
     double x;
     int startPos = this.pos;
+
     if (eat('(')) {
       x = parseExpression();
-      eat(')');
+      if (!eat(')')) {
+        throw new IllegalArgumentException("Missing closing parenthesis ')'");
+      }
     } else if ((ch >= '0' && ch <= '9') || ch == '.') {
       while ((ch >= '0' && ch <= '9') || ch == '.') nextChar();
       x = Double.parseDouble(str.substring(startPos, this.pos));
     } else if (ch >= 'a' && ch <= 'z') {
       while (ch >= 'a' && ch <= 'z') nextChar();
-      String func = str.substring(startPos, this.pos);
-      if (func.equals("x")) {
-        x = xVal;
-      } else {
-        x = parseFactor();
-        x = switch (func) {
-          case "sqrt" -> Math.sqrt(x);
-          case "sin" -> Math.sin(x);
-          case "cos" -> Math.cos(x);
-          case "tan" -> Math.tan(x);
-          case "ln" -> Math.log(x);
-          default -> throw new RuntimeException("Unknown function: " + func);
-        };
-      }
+      String token = str.substring(startPos, this.pos);
+      x = switch (token) {
+        case "x" -> xVal;
+        case "pi" -> Math.PI;
+        case "e" -> Math.E;
+        default -> {
+          double arg = parseUnary();
+          yield switch (token) {
+            case "sqrt" -> Math.sqrt(arg);
+            case "sin" -> Math.sin(arg);
+            case "cos" -> Math.cos(arg);
+            case "tan" -> Math.tan(arg);
+            case "ln" -> Math.log(arg);
+            case "exp" -> Math.exp(arg);
+            case "abs" -> Math.abs(arg);
+            default -> throw new IllegalArgumentException("Unknown function or constant: " + token);
+          };
+        }
+      };
     } else {
-      throw new RuntimeException("Unexpected: " + (char) ch);
+      throw new IllegalArgumentException(
+              ch == -1 ? "Unexpected end of expression" : "Unexpected character: '" + (char) ch + "'");
     }
-
-    if (eat('^')) x = Math.pow(x, parseFactor());
     return x;
   }
 }
+
